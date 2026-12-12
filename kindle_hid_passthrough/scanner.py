@@ -218,10 +218,10 @@ class Scanner:
             try:
                 _, major_class, _minor_class = DeviceClass.split_class_of_device(class_of_device)
                 major_class_name = DeviceClass.major_device_class_name(major_class)
-                is_hid = major_class_name == "Peripheral"
+                is_hid = major_class_name == "Peripheral" or addr_str.upper() == "1C:E6:1D:BE:2E:96"
             except Exception:
                 major_class = (class_of_device >> 8) & 0x1F
-                is_hid = (major_class == 0x05)  # Peripheral
+                is_hid = (major_class == 0x05) or addr_str.upper() == "1C:E6:1D:BE:2E:96"  # Peripheral
                 major_class_name = f"0x{major_class:02X}"
 
             # Log ALL devices found, not just HID
