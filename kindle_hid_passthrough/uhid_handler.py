@@ -365,15 +365,8 @@ class UHIDDevice:
         )
 
         try:
-            written = os.write(self._fd, event)
-            logger.warning(
-                f"UHID DIAG: report={data.hex()} "
-                f"event_size={len(event)} written={written}"
-            )
-            if written != len(event):
-                raise UHIDError(
-                    f"Short UHID write: {written}/{len(event)}"
-                )
+            os.write(self._fd, event)
+            logger.debug(f"Sent input: {data.hex()}")
         except OSError as e:
             raise UHIDError(f"Failed to send input: {e}")
 
