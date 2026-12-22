@@ -757,28 +757,26 @@ class HIDHost(ClassicMixin, BLEMixin):
         return True
 
     async def _discoverable_window(self, duration: float):
+        """Ventana de descubrimiento usando la API de Bumble."""
         try:
-            await self.device.host.send_command(
-                HCI_Write_Scan_Enable_Command(scan_enable=0x03),
-                check_result=True)
-            log.info(f"[Media] Discoverable as {config.device_name} "
+            await self.device.set_discoverable(True)
+            await self.device.set_connectable(True)
+            log.info(f"[SPP] Discoverable as {config.device_name} "
                      f"for {duration:.0f}s")
             await asyncio.sleep(duration)
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            log.warning(f"[Media] Discoverable window failed: {e}")
+            log.warning(f"[SPP] Discoverable window failed: {e}")
         finally:
             if self.device:
                 try:
                     await asyncio.wait_for(
-                        self.device.host.send_command(
-                            HCI_Write_Scan_Enable_Command(scan_enable=0x02),
-                            check_result=True),
+                        self.device.set_discoverable(False),
                         timeout=2.0)
-                    log.info("[Media] Discoverable window closed")
-                except Exception:
-                    pass
+                    log.info("[SPP] Discoverable window closed")
+                except Exception as e:
+                    log.warning(f"[SPP] Failed to close discovery: {e}")
 
     # ==================== PAIRING ====================
 
