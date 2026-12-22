@@ -107,6 +107,10 @@ class SppPager:
         self._send_key(code)
 
     def _on_dlc(self, dlc):
+        import logging
+        logging.getLogger("ble_hid").warning(
+            "[SPP DIAG] Canal RFCOMM abierto: %s", dlc
+        )
         if self.ufd is None:
             return
         self.dlcs.append(dlc)
