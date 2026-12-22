@@ -551,7 +551,7 @@ class HIDHost(ClassicMixin, BLEMixin):
             self._sessions_changed.clear()
             media_alive = bool(self.media_remote
                                and self.media_remote.connections)
-            if self.sessions or media_alive or had_session:
+            if self.sessions or media_alive or had_session or self.spp_pager is not None:
                 had_session = True
                 await self._sessions_changed.wait()
                 continue
