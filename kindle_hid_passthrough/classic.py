@@ -266,6 +266,14 @@ class ClassicMixin:
             return None
 
         addr_str = str(connection.peer_address)
+
+        # BlackBerry SPP: permitir el enlace Classic sin crear sesion HID.
+        # El servidor RFCOMM registrado en el mismo Device lo atendera.
+        if (getattr(self, "spp_pager", None) is not None
+                and normalize_addr(addr_str) == "40:6F:2A:C7:FA:15"):
+            log.info(f"[SPP] Enlace autorizado: {addr_str}")
+            return None
+
         if not self._is_classic_allowed(addr_str):
             if self.media_remote:
                 self.media_remote.adopt(connection)
