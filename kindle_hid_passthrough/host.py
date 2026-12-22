@@ -418,6 +418,8 @@ class HIDHost(ClassicMixin, BLEMixin):
             channel = pager.start(self.device)
             self.spp_pager = pager
             log.info(f"BlackBerry SPP registrado en canal {channel}")
+            if not await self.make_discoverable(120):
+                log.warning("[SPP] No se pudo iniciar descubrimiento")
         except Exception as e:
             log.warning(f"BlackBerry SPP no disponible: {e}")
 
@@ -742,7 +744,7 @@ class HIDHost(ClassicMixin, BLEMixin):
 
     async def make_discoverable(self, duration: float) -> bool:
         """Open a pairing window: inquiry scan on for duration seconds."""
-        if not self.media_remote or not self.device:
+        if not self.device:
             return False
         if self._discoverable_task and not self._discoverable_task.done():
             self._discoverable_task.cancel()
