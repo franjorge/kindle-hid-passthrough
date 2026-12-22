@@ -365,8 +365,7 @@ class HIDHost(ClassicMixin, BLEMixin):
         log.info(f"HID Host v{get_version()}")
 
         def configure(device):
-            device.classic_enabled = (bool(self.classic_devices)
-                                      or bool(self.media_remote))
+            device.classic_enabled = True  # HID Classic + BlackBerry SPP
             device.le_enabled = bool(self.ble_devices)
             device.discoverable = False
             if pairing:
@@ -390,7 +389,7 @@ class HIDHost(ClassicMixin, BLEMixin):
             log.info("Controller address resolution enabled")
 
         # Classic-specific setup
-        if self.classic_devices or self.media_remote:
+        if self.device.classic_enabled:
             class_of_device = (MEDIA_REMOTE_COD if self.media_remote
                                else 0x000104)
             await self.device.host.send_command(
@@ -410,6 +409,17 @@ class HIDHost(ClassicMixin, BLEMixin):
 
         if self.ble_devices:
             log.info("BLE enabled")
+
+        # Servidor SPP compartiendo el Device de Bumble.
+        self.spp_pager = None
+        try:
+            from spp_pager import SppPager
+            pager = SppPager()
+            channel = pager.start(self.device)
+            self.spp_pager = pager
+            log.info(f"BlackBerry SPP registrado en canal {channel}")
+        except Exception as e:
+            log.warning(f"BlackBerry SPP no disponible: {e}")
 
         # Load keystore addresses
         await self._load_keystore_addresses()
@@ -946,6 +956,15 @@ class HIDHost(ClassicMixin, BLEMixin):
             except Exception:
                 pass
             self._classic_connection_listener = None
+
+        # Desactivar SPP antes de cerrar el transporte Bluetooth.
+        pager = getattr(self, "spp_pager", None)
+        if pager is not None:
+            try:
+                pager.stop()
+            except Exception as e:
+                log.warning(f"SPP cleanup: {e}")
+            self.spp_pager = None
 
         if self.transport:
             try:

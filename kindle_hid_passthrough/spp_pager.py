@@ -1,0 +1,205 @@
+"""Servidor SPP para controlar KOReader desde BlueTerm."""
+
+import os
+import time
+import fcntl
+import struct
+
+from bumble.rfcomm import Server as RfcommServer
+from bumble.sdp import (
+    DataElement,
+    ServiceAttribute,
+    SDP_SERVICE_RECORD_HANDLE_ATTRIBUTE_ID,
+    SDP_SERVICE_CLASS_ID_LIST_ATTRIBUTE_ID,
+    SDP_PROTOCOL_DESCRIPTOR_LIST_ATTRIBUTE_ID,
+    SDP_BROWSE_GROUP_LIST_ATTRIBUTE_ID,
+    SDP_PUBLIC_BROWSE_ROOT,
+)
+from bumble.core import UUID, BT_L2CAP_PROTOCOL_ID, BT_RFCOMM_PROTOCOL_ID
+
+
+EV_SYN = 0
+EV_KEY = 1
+
+KEY_PAGEUP = 108
+KEY_PAGEDOWN = 103
+
+UI_SET_EVBIT = 0x40045564
+UI_SET_KEYBIT = 0x40045565
+UI_DEV_CREATE = 0x5501
+UI_DEV_DESTROY = 0x5502
+
+SPP_RECORD_HANDLE = 0x00010001
+
+
+class SppPager:
+    def __init__(self):
+        self.ufd = None
+        self.server = None
+        self.channel = None
+        self.last_key_time = 0.0
+        self.device = None
+        self.dlcs = []
+        self.record_handle = None
+
+    def _create_keyboard(self):
+        fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+
+        try:
+            fcntl.ioctl(fd, UI_SET_EVBIT, EV_KEY)
+            fcntl.ioctl(fd, UI_SET_KEYBIT, KEY_PAGEUP)
+            fcntl.ioctl(fd, UI_SET_KEYBIT, KEY_PAGEDOWN)
+
+            uidev = struct.pack(
+                "80sHHHHi" + "i" * 256,
+                b"BlackBerry-9320-SPP",
+                0x06, 0x0001, 0x0001, 1, 0,
+                *([0] * 256)
+            )
+
+            os.write(fd, uidev)
+            fcntl.ioctl(fd, UI_DEV_CREATE)
+        except Exception:
+            os.close(fd)
+            raise
+
+        return fd
+
+    def _send_key(self, code):
+        if self.ufd is None:
+            return
+
+        t = time.time()
+        sec = int(t)
+        usec = int((t - sec) * 1000000)
+
+        events = (
+            (EV_KEY, code, 1),
+            (EV_SYN, 0, 0),
+            (EV_KEY, code, 0),
+            (EV_SYN, 0, 0),
+        )
+
+        for event_type, event_code, value in events:
+            os.write(
+                self.ufd,
+                struct.pack(
+                    "llHHi",
+                    sec, usec,
+                    event_type, event_code, value
+                )
+            )
+
+    def _on_data(self, data):
+        if data == b"\x1b[A":
+            code = KEY_PAGEDOWN
+        elif data == b"\x1b[B":
+            code = KEY_PAGEUP
+        else:
+            return
+
+        now = time.monotonic()
+
+        if now - self.last_key_time < 0.4:
+            return
+
+        self.last_key_time = now
+        self._send_key(code)
+
+    def _on_dlc(self, dlc):
+        if self.ufd is None:
+            return
+        self.dlcs.append(dlc)
+        dlc.sink = self._on_data
+
+    def start(self, device):
+        """Registrar SPP en el Device existente de HID Passthrough."""
+
+        if self.device is not None:
+            raise RuntimeError("SPP ya iniciado")
+
+        self.ufd = self._create_keyboard()
+
+        try:
+            self.server = RfcommServer(device)
+            self.channel = self.server.listen(self._on_dlc)
+
+            records = dict(device.sdp_service_records or {})
+
+            handle = SPP_RECORD_HANDLE
+            while handle in records:
+                handle += 1
+            self.record_handle = handle
+
+            records[handle] = [
+                ServiceAttribute(
+                    SDP_SERVICE_RECORD_HANDLE_ATTRIBUTE_ID,
+                    DataElement.unsigned_integer_32(
+                        handle
+                    )
+                ),
+                ServiceAttribute(
+                    SDP_SERVICE_CLASS_ID_LIST_ATTRIBUTE_ID,
+                    DataElement.sequence([
+                        DataElement.uuid(UUID.from_16_bits(0x1101))
+                    ])
+                ),
+                ServiceAttribute(
+                    SDP_PROTOCOL_DESCRIPTOR_LIST_ATTRIBUTE_ID,
+                    DataElement.sequence([
+                        DataElement.sequence([
+                            DataElement.uuid(BT_L2CAP_PROTOCOL_ID)
+                        ]),
+                        DataElement.sequence([
+                            DataElement.uuid(BT_RFCOMM_PROTOCOL_ID),
+                            DataElement.unsigned_integer_8(
+                                self.channel
+                            )
+                        ])
+                    ])
+                ),
+                ServiceAttribute(
+                    SDP_BROWSE_GROUP_LIST_ATTRIBUTE_ID,
+                    DataElement.sequence([
+                        DataElement.uuid(SDP_PUBLIC_BROWSE_ROOT)
+                    ])
+                ),
+            ]
+
+            device.sdp_service_records = records
+            self.device = device
+
+        except Exception:
+            self.stop()
+            raise
+
+        return self.channel
+
+    def stop(self):
+        """Desactivar SPP antes de cerrar el transporte Bluetooth."""
+
+        # Impedir nuevas pulsaciones durante el cierre.
+        self.last_key_time = 0.0
+        for dlc in self.dlcs:
+            try:
+                dlc.sink = None
+            except Exception:
+                pass
+        self.dlcs.clear()
+
+        if self.device is not None:
+            records = dict(self.device.sdp_service_records or {})
+            if getattr(self, "record_handle", None) is not None:
+                records.pop(self.record_handle, None)
+            self.device.sdp_service_records = records
+
+        if self.ufd is not None:
+            try:
+                fcntl.ioctl(self.ufd, UI_DEV_DESTROY)
+            finally:
+                os.close(self.ufd)
+
+        self.ufd = None
+        self.server = None
+        self.channel = None
+        self.device = None
