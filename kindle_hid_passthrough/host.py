@@ -961,7 +961,7 @@ class HIDHost(ClassicMixin, BLEMixin):
         pager = getattr(self, "spp_pager", None)
         if pager is not None:
             try:
-                pager.stop()
+                await pager.aclose()
             except Exception as e:
                 log.warning(f"SPP cleanup: {e}")
             self.spp_pager = None

@@ -119,6 +119,7 @@ class SppPager:
             raise RuntimeError("SPP ya iniciado")
 
         self.ufd = self._create_keyboard()
+        self.device = device
 
         try:
             self.server = RfcommServer(device)
@@ -175,11 +176,31 @@ class SppPager:
 
         return self.channel
 
+    async def aclose(self):
+        """Cerrar sesiones RFCOMM antes del transporte."""
+        import asyncio
+        import inspect
+
+        dlcs = list(self.dlcs)
+        self.stop()
+
+        for dlc in dlcs:
+            disconnect = getattr(dlc, "disconnect", None)
+            if not callable(disconnect):
+                continue
+            try:
+                result = disconnect()
+                if inspect.isawaitable(result):
+                    await asyncio.wait_for(result, timeout=1.0)
+            except Exception:
+                pass
+
     def stop(self):
         """Desactivar SPP antes de cerrar el transporte Bluetooth."""
 
         # Impedir nuevas pulsaciones durante el cierre.
         self.last_key_time = 0.0
+        self.ufd, old_ufd = None, self.ufd
         for dlc in self.dlcs:
             try:
                 dlc.sink = None
@@ -193,11 +214,11 @@ class SppPager:
                 records.pop(self.record_handle, None)
             self.device.sdp_service_records = records
 
-        if self.ufd is not None:
+        if old_ufd is not None:
             try:
-                fcntl.ioctl(self.ufd, UI_DEV_DESTROY)
+                fcntl.ioctl(old_ufd, UI_DEV_DESTROY)
             finally:
-                os.close(self.ufd)
+                os.close(old_ufd)
 
         self.ufd = None
         self.server = None
