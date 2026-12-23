@@ -255,7 +255,10 @@ class ClassicMixin:
             check_result=True
         )
 
-        await self._classic_active_connect_loop()
+        # SPP experimental: mantener el servidor HID Classic
+        # escuchando sin iniciar conexiones salientes continuamente.
+        # Los dispositivos HID pueden conectarse al Kindle.
+        await asyncio.Event().wait()
 
     def _on_classic_connection(self, connection):
         """Start an HID session for a new Classic link, returning it."""
