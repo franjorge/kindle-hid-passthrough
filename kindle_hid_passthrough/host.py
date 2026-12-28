@@ -919,6 +919,7 @@ class HIDHost(ClassicMixin, BLEMixin):
 
     async def cleanup(self):
         """Clean up resources."""
+        log.warning("[SPP DEBUG] HIDHost.cleanup INICIO")
         if self._connection_tasks:
             pending = list(self._connection_tasks)
             for task in pending:
@@ -958,6 +959,10 @@ class HIDHost(ClassicMixin, BLEMixin):
             self._classic_connection_listener = None
 
         # Desactivar SPP antes de cerrar el transporte Bluetooth.
+        log.warning(
+          "[SPP DEBUG] Cerrando SPP: pager=%s",
+          pager is not None
+        )
         pager = getattr(self, "spp_pager", None)
         if pager is not None:
             try:
@@ -965,6 +970,7 @@ class HIDHost(ClassicMixin, BLEMixin):
             except Exception as e:
                 log.warning(f"SPP cleanup: {e}")
             self.spp_pager = None
+            log.warning("[SPP DEBUG] Limpieza SPP terminada")
 
         if self.transport:
             try:
@@ -976,3 +982,4 @@ class HIDHost(ClassicMixin, BLEMixin):
             self.transport = None
             from bt_setup import chip
             chip().on_transport_close()
+        log.warning("[SPP DEBUG] HIDHost.cleanup FIN")
