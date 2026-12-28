@@ -115,6 +115,10 @@ class SppPager:
             return
         self.dlcs.append(dlc)
         dlc.sink = self._on_data
+        logging.getLogger("ble_hid").warning(
+          "[SPP DEBUG] DLC registrado: id=%s, ufd=%s, dlcs=%s",
+          id(dlc), self.ufd, len(self.dlcs)
+        )
 
     def start(self, device):
         """Registrar SPP en el Device existente de HID Passthrough."""
@@ -186,6 +190,12 @@ class SppPager:
         import inspect
 
         dlcs = list(self.dlcs)
+        logging = __import__("logging").getLogger("ble_hid")
+        logging.warning(
+          "[SPP DEBUG] aclose iniciado: %s canales RFCOMM",
+          len(dlcs)
+        )
+
         self.stop()
 
         for dlc in dlcs:
@@ -198,6 +208,7 @@ class SppPager:
                     await asyncio.wait_for(result, timeout=1.0)
             except Exception:
                 pass
+      logging.warning("[SPP DEBUG] aclose finalizado")
 
     def stop(self):
         """Desactivar SPP antes de cerrar el transporte Bluetooth."""
