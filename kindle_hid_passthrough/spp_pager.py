@@ -188,12 +188,14 @@ class SppPager:
         """Cerrar sesiones RFCOMM antes del transporte."""
         import asyncio
         import inspect
+        import logging
 
+        logger = logging.getLogger("ble_hid")
         dlcs = list(self.dlcs)
-        logging = __import__("logging").getLogger("ble_hid")
-        logging.warning(
-          "[SPP DEBUG] aclose iniciado: %s canales RFCOMM",
-          len(dlcs)
+
+        logger.warning(
+            "[SPP DEBUG] aclose iniciado: %s canales RFCOMM",
+            len(dlcs)
         )
 
         self.stop()
@@ -206,9 +208,12 @@ class SppPager:
                 result = disconnect()
                 if inspect.isawaitable(result):
                     await asyncio.wait_for(result, timeout=1.0)
-            except Exception:
-                pass
-      logging.warning("[SPP DEBUG] aclose finalizado")
+            except Exception as e:
+                logger.warning(
+                    "[SPP DEBUG] Error cerrando DLC: %s", e
+                )
+
+        logger.warning("[SPP DEBUG] aclose finalizado")
 
     def stop(self):
         """Desactivar SPP antes de cerrar el transporte Bluetooth."""
