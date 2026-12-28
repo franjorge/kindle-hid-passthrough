@@ -48,6 +48,7 @@ class HIDDaemon:
     async def suspend(self):
         """Disconnect and release transport for scan/pair."""
         logger.info("Daemon suspending...")
+        logger.warning("[SPP DEBUG] Suspend INICIO")
         self._suspended = True
         self._resume_event.clear()
 
@@ -59,10 +60,15 @@ class HIDDaemon:
 
         # Then clean up any remaining resources
         if self.host:
-            await self._abandon_after_timeout(
-                asyncio.ensure_future(self.host.cleanup()), "host cleanup")
-            self.host = None
+          logger.warning("[SPP DEBUG] Iniciando host.cleanup()")
 
+          await self._abandon_after_timeout(
+            asyncio.ensure_future(self.host.cleanup()), "host cleanup")
+
+          logger.warning("[SPP DEBUG] Retorno de espera host.cleanup()")
+          self.host = None
+
+        logger.warning("[SPP DEBUG] Suspend FIN")
         logger.info("Daemon suspended")
 
     @staticmethod
@@ -117,6 +123,7 @@ class HIDDaemon:
     async def resume(self):
         """Resume connections after scan/pair."""
         logger.info("Daemon resuming...")
+        logger.warning("[SPP DEBUG] Resume INICIO")
         self._suspended = False
         self._resume_event.set()
 
