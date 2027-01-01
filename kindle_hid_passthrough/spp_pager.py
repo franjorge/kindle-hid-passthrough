@@ -12,6 +12,7 @@ from bumble.sdp import (
     SDP_SERVICE_RECORD_HANDLE_ATTRIBUTE_ID,
     SDP_SERVICE_CLASS_ID_LIST_ATTRIBUTE_ID,
     SDP_PROTOCOL_DESCRIPTOR_LIST_ATTRIBUTE_ID,
+    SDP_BLUETOOTH_PROFILE_DESCRIPTOR_LIST_ATTRIBUTE_ID,
     SDP_BROWSE_GROUP_LIST_ATTRIBUTE_ID,
     SDP_PUBLIC_BROWSE_ROOT,
 )
@@ -164,6 +165,15 @@ class SppPager:
                             DataElement.unsigned_integer_8(
                                 self.channel
                             )
+                        ])
+                    ])
+                ),
+                ServiceAttribute(
+                    SDP_BLUETOOTH_PROFILE_DESCRIPTOR_LIST_ATTRIBUTE_ID,
+                    DataElement.sequence([
+                        DataElement.sequence([
+                            DataElement.uuid(UUID.from_16_bits(0x1101)),
+                            DataElement.unsigned_integer_16(0x0102),
                         ])
                     ])
                 ),

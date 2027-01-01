@@ -389,9 +389,10 @@ class HIDHost(ClassicMixin, BLEMixin):
             log.info("Controller address resolution enabled")
 
         # Classic-specific setup
+        media_active = bool(self.media_remote and getattr(self.media_remote, "enabled", True))
         if self.device.classic_enabled:
-            class_of_device = (MEDIA_REMOTE_COD if self.media_remote
-                               else 0x000104)
+            class_of_device = (MEDIA_REMOTE_COD if media_active
+                               else 0x000100)
             await self.device.host.send_command(
                 HCI_Write_Class_Of_Device_Command(class_of_device=class_of_device),
                 check_result=True
@@ -404,7 +405,7 @@ class HIDHost(ClassicMixin, BLEMixin):
                 check_result=True
             )
 
-        if self.media_remote:
+        if media_active:
             self.media_remote.setup(self.device)
 
         if self.ble_devices:
