@@ -920,6 +920,8 @@ class HIDHost(ClassicMixin, BLEMixin):
 
     async def cleanup(self):
         """Clean up resources."""
+        if self._connection_tasks:
+            pending = list(self._connection_tasks)
             for task in pending:
                 if not task.done():
                     task.cancel()
@@ -965,6 +967,8 @@ class HIDHost(ClassicMixin, BLEMixin):
             except Exception as e:
                 log.warning(f"SPP cleanup: {e}")
             self.spp_pager = None
+
+        if self.transport:
             try:
                 await asyncio.wait_for(self.transport.close(), timeout=3.0)
             except asyncio.TimeoutError:
