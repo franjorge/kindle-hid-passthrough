@@ -375,7 +375,7 @@ class HIDHost(ClassicMixin, BLEMixin):
             device.pairing_config_factory = create_pairing_config
             if device.classic_enabled:
                 device.classic_ssp_enabled = True
-                device.classic_sc_enabled = True
+                device.classic_sc_enabled = False
 
         self.transport, self.device = await create_bumble_device(
             self.transport_spec, configure=configure)
@@ -497,7 +497,7 @@ class HIDHost(ClassicMixin, BLEMixin):
         """Run the protocol handlers and watchdog until failure or cancel."""
         tasks = []
 
-        if self.classic_devices or self.media_remote:
+        if self.classic_devices or self.media_remote or getattr(self, 'spp_pager', None):
             tasks.append(asyncio.create_task(
                 self._run_classic_handler(),
                 name="classic_handler"
