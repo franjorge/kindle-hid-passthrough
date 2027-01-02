@@ -4,6 +4,9 @@ import os
 import time
 import fcntl
 import struct
+import asyncio
+import inspect
+import logging
 
 import bumble.rfcomm as _rfcomm
 for _attr in ("RFCOMM_DEFAULT_MAX_FRAME_SIZE", "DEFAULT_MAX_FRAME_SIZE"):
@@ -19,6 +22,7 @@ def _patched_dlc_init(self, *args, **kwargs):
     if getattr(self, "rx_max_frame_size", 0) > 512:
         self.rx_max_frame_size = 512
 _rfcomm.DLC.__init__ = _patched_dlc_init
+
 from bumble.rfcomm import Server as RfcommServer
 from bumble.sdp import (
     DataElement,
@@ -32,6 +36,7 @@ from bumble.sdp import (
 )
 from bumble.core import UUID, BT_L2CAP_PROTOCOL_ID, BT_RFCOMM_PROTOCOL_ID
 
+logger = logging.getLogger("ble_hid")
 
 EV_SYN = 0
 EV_KEY = 1
@@ -61,10 +66,12 @@ ASCII_KEYMAP = {
 
 UI_SET_EVBIT = 0x40045564
 UI_SET_KEYBIT = 0x40045565
+UI_SET_PHYS = 0x4012556b
 UI_DEV_CREATE = 0x5501
 UI_DEV_DESTROY = 0x5502
 
 SPP_RECORD_HANDLE = 0x00010001
+_ACTIVE_PAGER = None
 
 
 class SppPager:
@@ -79,50 +86,44 @@ class SppPager:
 
     def _create_keyboard(self):
         fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
-
         try:
             fcntl.ioctl(fd, UI_SET_EVBIT, EV_KEY)
+            try:
+                fcntl.ioctl(fd, UI_SET_PHYS, b"40:6F:2A:C7:FA:15\x00")
+            except Exception:
+                pass
             for k in range(1, 120):
                 fcntl.ioctl(fd, UI_SET_KEYBIT, k)
 
             uidev = struct.pack(
                 "80sHHHHi" + "i" * 256,
                 b"BlackBerry-9320-SPP",
-                0x06, 0x0001, 0x0001, 1, 0,
+                0x05, 0x0001, 0x0001, 1, 0,
                 *([0] * 256)
             )
-
             os.write(fd, uidev)
             fcntl.ioctl(fd, UI_DEV_CREATE)
         except Exception:
             os.close(fd)
             raise
-
         return fd
 
     def _send_key(self, code):
         if self.ufd is None:
             return
-
         t = time.time()
         sec = int(t)
         usec = int((t - sec) * 1000000)
-
         events = (
             (EV_KEY, code, 1),
             (EV_SYN, 0, 0),
             (EV_KEY, code, 0),
             (EV_SYN, 0, 0),
         )
-
         for event_type, event_code, value in events:
             os.write(
                 self.ufd,
-                struct.pack(
-                    "llHHi",
-                    sec, usec,
-                    event_type, event_code, value
-                )
+                struct.pack("llHHi", sec, usec, event_type, event_code, value)
             )
 
     def _on_data(self, data):
@@ -136,19 +137,13 @@ class SppPager:
                 return
 
         now = time.monotonic()
-
-        if now - self.last_key_time < 0.4:
+        if now - self.last_key_time < 0.35:
             return
-
         self.last_key_time = now
         self._send_key(code)
 
     def _on_dlc(self, dlc):
-        import logging
-        logger = logging.getLogger("ble_hid")
-        logger.warning(
-            "[SPP DIAG] Canal RFCOMM abierto: %s", dlc
-        )
+        logger.info("[SPP] Canal RFCOMM abierto: %s", dlc)
         if self.ufd is None:
             return
         for old_dlc in list(self.dlcs):
@@ -161,13 +156,16 @@ class SppPager:
         self.dlcs.clear()
         self.dlcs.append(dlc)
         dlc.sink = self._on_data
-        logging.getLogger("ble_hid").warning(
-          "[SPP DEBUG] DLC registrado: id=%s, ufd=%s, dlcs=%s",
-          id(dlc), self.ufd, len(self.dlcs)
-        )
 
     def start(self, device):
         """Registrar SPP en el Device existente de HID Passthrough."""
+        global _ACTIVE_PAGER
+        if _ACTIVE_PAGER is not None and _ACTIVE_PAGER is not self:
+            try:
+                _ACTIVE_PAGER.stop()
+            except Exception:
+                pass
+        _ACTIVE_PAGER = self
 
         if self.device is not None:
             raise RuntimeError("SPP ya iniciado")
@@ -180,7 +178,6 @@ class SppPager:
             self.channel = self.server.listen(self._on_dlc)
 
             records = dict(device.sdp_service_records or {})
-
             handle = SPP_RECORD_HANDLE
             while handle in records:
                 handle += 1
@@ -189,9 +186,7 @@ class SppPager:
             records[handle] = [
                 ServiceAttribute(
                     SDP_SERVICE_RECORD_HANDLE_ATTRIBUTE_ID,
-                    DataElement.unsigned_integer_32(
-                        handle
-                    )
+                    DataElement.unsigned_integer_32(handle)
                 ),
                 ServiceAttribute(
                     SDP_SERVICE_CLASS_ID_LIST_ATTRIBUTE_ID,
@@ -207,9 +202,7 @@ class SppPager:
                         ]),
                         DataElement.sequence([
                             DataElement.uuid(BT_RFCOMM_PROTOCOL_ID),
-                            DataElement.unsigned_integer_8(
-                                self.channel
-                            )
+                            DataElement.unsigned_integer_8(self.channel)
                         ])
                     ])
                 ),
@@ -229,10 +222,7 @@ class SppPager:
                     ])
                 ),
             ]
-
             device.sdp_service_records = records
-            self.device = device
-
         except Exception:
             self.stop()
             raise
@@ -241,20 +231,8 @@ class SppPager:
 
     async def aclose(self):
         """Cerrar sesiones RFCOMM antes del transporte."""
-        import asyncio
-        import inspect
-        import logging
-
-        logger = logging.getLogger("ble_hid")
         dlcs = list(self.dlcs)
-
-        logger.warning(
-            "[SPP DEBUG] aclose iniciado: %s canales RFCOMM",
-            len(dlcs)
-        )
-
         self.stop()
-
         for dlc in dlcs:
             disconnect = getattr(dlc, "disconnect", None)
             if not callable(disconnect):
@@ -264,16 +242,13 @@ class SppPager:
                 if inspect.isawaitable(result):
                     await asyncio.wait_for(result, timeout=1.0)
             except Exception as e:
-                logger.warning(
-                    "[SPP DEBUG] Error cerrando DLC: %s", e
-                )
-
-        logger.warning("[SPP DEBUG] aclose finalizado")
+                logger.debug("[SPP] Error cerrando DLC: %s", e)
 
     def stop(self):
         """Desactivar SPP antes de cerrar el transporte Bluetooth."""
-
-        # Impedir nuevas pulsaciones durante el cierre.
+        global _ACTIVE_PAGER
+        if _ACTIVE_PAGER is self:
+            _ACTIVE_PAGER = None
         self.last_key_time = 0.0
         self.ufd, old_ufd = None, self.ufd
         for dlc in self.dlcs:
