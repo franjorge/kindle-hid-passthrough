@@ -408,6 +408,18 @@ class HIDHost(ClassicMixin, BLEMixin):
         if media_active:
             self.media_remote.setup(self.device)
 
+        self.spp_pager = None
+        try:
+            from spp_pager import SppPager
+            pager = SppPager()
+            channel = pager.start(self.device)
+            self.spp_pager = pager
+            log.info(f"BlackBerry SPP registrado en canal {channel}")
+            if not await self.make_discoverable(120):
+                log.warning("[SPP] No se pudo iniciar descubrimiento")
+        except Exception as e:
+            log.warning(f"BlackBerry SPP no disponible: {e}")
+
         if self.ble_devices:
             log.info("BLE enabled")
 
