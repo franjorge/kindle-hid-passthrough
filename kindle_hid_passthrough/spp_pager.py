@@ -123,11 +123,20 @@ class SppPager:
 
     def _on_dlc(self, dlc):
         import logging
-        logging.getLogger("ble_hid").warning(
+        logger = logging.getLogger("ble_hid")
+        logger.warning(
             "[SPP DIAG] Canal RFCOMM abierto: %s", dlc
         )
         if self.ufd is None:
             return
+        for old_dlc in list(self.dlcs):
+            try:
+                old_dlc.sink = None
+                if hasattr(old_dlc, "disconnect"):
+                    old_dlc.disconnect()
+            except Exception:
+                pass
+        self.dlcs.clear()
         self.dlcs.append(dlc)
         dlc.sink = self._on_data
         logging.getLogger("ble_hid").warning(
