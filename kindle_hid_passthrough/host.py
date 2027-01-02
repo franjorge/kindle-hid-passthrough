@@ -960,11 +960,11 @@ class HIDHost(ClassicMixin, BLEMixin):
             self._classic_connection_listener = None
 
         # Desactivar SPP antes de cerrar el transporte Bluetooth.
+        pager = getattr(self, "spp_pager", None)
         log.warning(
           "[SPP DEBUG] Cerrando SPP: pager=%s",
           pager is not None
         )
-        pager = getattr(self, "spp_pager", None)
         if pager is not None:
             try:
                 await pager.aclose()
