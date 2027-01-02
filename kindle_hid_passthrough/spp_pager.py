@@ -38,6 +38,26 @@ EV_KEY = 1
 
 KEY_PAGEUP = 108
 KEY_PAGEDOWN = 103
+KEY_ENTER = 28
+KEY_SPACE = 57
+KEY_BACKSPACE = 14
+
+ASCII_KEYMAP = {
+    b"\r": KEY_ENTER,
+    b"\n": KEY_ENTER,
+    b"\r\n": KEY_ENTER,
+    b" ": KEY_SPACE,
+    b"\x08": KEY_BACKSPACE,
+    b"\x7f": KEY_BACKSPACE,
+    b"1": 2, b"2": 3, b"3": 4, b"4": 5, b"5": 6,
+    b"6": 7, b"7": 8, b"8": 9, b"9": 10, b"0": 11,
+    b"q": 16, b"w": 17, b"e": 18, b"r": 19, b"t": 20,
+    b"y": 21, b"u": 22, b"i": 23, b"o": 24, b"p": 25,
+    b"a": 30, b"s": 31, b"d": 32, b"f": 33, b"g": 34,
+    b"h": 35, b"j": 36, b"k": 37, b"l": 38,
+    b"z": 44, b"x": 45, b"c": 46, b"v": 47, b"b": 48,
+    b"n": 49, b"m": 50,
+}
 
 UI_SET_EVBIT = 0x40045564
 UI_SET_KEYBIT = 0x40045565
@@ -62,8 +82,8 @@ class SppPager:
 
         try:
             fcntl.ioctl(fd, UI_SET_EVBIT, EV_KEY)
-            fcntl.ioctl(fd, UI_SET_KEYBIT, KEY_PAGEUP)
-            fcntl.ioctl(fd, UI_SET_KEYBIT, KEY_PAGEDOWN)
+            for k in range(1, 120):
+                fcntl.ioctl(fd, UI_SET_KEYBIT, k)
 
             uidev = struct.pack(
                 "80sHHHHi" + "i" * 256,
@@ -111,7 +131,9 @@ class SppPager:
         elif data == b"\x1b[B":
             code = KEY_PAGEUP
         else:
-            return
+            code = ASCII_KEYMAP.get(data.lower() if len(data) == 1 else data)
+            if code is None:
+                return
 
         now = time.monotonic()
 
