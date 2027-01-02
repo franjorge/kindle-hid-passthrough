@@ -374,7 +374,7 @@ class HIDHost(ClassicMixin, BLEMixin):
             device.keystore = self.keystore
             device.pairing_config_factory = create_pairing_config
             if device.classic_enabled:
-                device.classic_ssp_enabled = False
+                device.classic_ssp_enabled = True
                 device.classic_sc_enabled = False
 
         self.transport, self.device = await create_bumble_device(

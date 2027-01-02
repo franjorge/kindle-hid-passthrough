@@ -5,6 +5,20 @@ import time
 import fcntl
 import struct
 
+import bumble.rfcomm as _rfcomm
+for _attr in ("RFCOMM_DEFAULT_MAX_FRAME_SIZE", "DEFAULT_MAX_FRAME_SIZE"):
+    if hasattr(_rfcomm, _attr):
+        setattr(_rfcomm, _attr, 512)
+_orig_dlc_init = _rfcomm.DLC.__init__
+def _patched_dlc_init(self, *args, **kwargs):
+    if "rx_max_frame_size" in kwargs:
+        kwargs["rx_max_frame_size"] = 512
+    if "max_frame_size" in kwargs:
+        kwargs["max_frame_size"] = 512
+    _orig_dlc_init(self, *args, **kwargs)
+    if getattr(self, "rx_max_frame_size", 0) > 512:
+        self.rx_max_frame_size = 512
+_rfcomm.DLC.__init__ = _patched_dlc_init
 from bumble.rfcomm import Server as RfcommServer
 from bumble.sdp import (
     DataElement,
