@@ -131,7 +131,7 @@ class SppPager:
         self.device = device
 
         try:
-            self.server = RfcommServer(device, max_frame_size=512)
+            self.server = RfcommServer(device)
             self.channel = self.server.listen(self._on_dlc)
 
             records = dict(device.sdp_service_records or {})
